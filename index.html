@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кулинарный Симулятор | Шеф-Повар</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --panel-color: #1a1a1e;
+            --accent-color: #ff9f43;
+            --accent-hover: #ee5253;
+            --text-color: #ffffff;
+            --text-muted: #a0a0a5;
+            --success-color: #1dd1a1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 15px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        header h1 {
+            color: var(--accent-color);
+            font-size: 2rem;
+            margin-bottom: 5px;
+        }
+
+        .main-layout {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            max-width: 1000px;
+            flex-wrap: wrap;
+        }
+
+        .panel {
+            background: var(--panel-color);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #2a2a30;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .recipes-book {
+            flex: 1;
+            min-width: 280px;
+            max-height: 550px;
+            overflow-y: auto;
+        }
+
+        .kitchen-zone {
+            flex: 2;
+            min-width: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .recipe-item {
+            padding: 12px;
+            background: #252529;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            border-left: 4px solid #444;
+            transition: 0.2s;
+        }
+
+        .recipe-item.locked {
+            opacity: 0.4;
+            cursor: not-allowed;
+            border-left-color: #e74c3c;
+        }
+
+        .recipe-item.active {
+            border-left-color: var(--accent-color);
+            background: #2d2d35;
+        }
+
+        .recipe-item.completed {
+            border-left-color: var(--success-color);
+        }
+
+        .fridge-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 10px;
+            background: #252529;
+            padding: 15px;
+            border-radius: 10px;
+            border: 2px solid #3e3e46;
+            margin-top: 10px;
+        }
+
+        .ingredient-card {
+            background: #1a1a1e;
+            border: 1px solid #3a3a42;
+            padding: 10px 5px;
+            border-radius: 6px;
+            text-align: center;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+
+        .ingredient-card:active {
+            transform: scale(0.95);
+        }
+
+        .ingredient-card.needed {
+            border-color: var(--accent-color);
+            background: rgba(255, 159, 67, 0.1);
+        }
+
+        .ingredient-card.found {
+            background: rgba(29, 209, 161, 0.2);
+            border-color: var(--success-color);
+            text-decoration: line-through;
+            opacity: 0.7;
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            background: #252529;
+            height: 25px;
+            border-radius: 12px;
+            overflow: hidden;
+            margin: 15px 0;
+            border: 1px solid #3a3a42;
+            display: none;
+        }
+
+        .progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-color), var(--success-color));
+            transition: width 0.1s ease;
+        }
+
+        .action-btn {
+            width: 100%;
+            padding: 15px;
+            background: var(--accent-color);
+            border: none;
+            border-radius: 8px;
+            color: #000;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: none;
+        }
+
+        .action-btn:active {
+            transform: scale(0.98);
+        }
+
+        .status-msg {
+            font-size: 1.1rem;
+            color: var(--accent-color);
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .reset-btn {
+            background: none;
+            border: 1px solid #e74c3c;
+            color: #e74c3c;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            margin-top: 15px;
+            transition: 0.2s;
+        }
+
+        .reset-btn:hover {
+            background: #e74c3c;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🍳 Академия Шеф-Повара</h1>
+        <p>Найди ингредиенты в холодильнике и приготовь шедевр!</p>
+    </header>
+
+    <div class="main-layout">
+        <!-- ЛЕВАЯ ПАНЕЛЬ: КНИГА РЕЦЕПТОВ -->
+        <div class="panel recipes-book">
+            <h3>📖 Книга Рецептов (<span id="completed-count">0</span>/50)</h3>
+            <div id="recipes-list" style="margin-top: 15px;"></div>
+            <button class="reset-btn" onclick="resetProgress()">Сбросить сохранения</button>
+        </div>
+
+        <!-- ПРАВАЯ ПАНЕЛЬ: РАБОЧАЯ ЗОНА КУХНИ -->
+        <div class="panel kitchen-zone">
+            <h3 id="kitchen-title">Выберите блюдо для готовки</h3>
+            <p id="recipe-desc" class="text-muted" style="font-size: 0.95rem; font-style: italic;"></p>
+            
+            <div id="game-flow" style="display: none;">
+                <div class="status-msg" id="step-instruction">Шаг 1: Найди нужные продукты в холодильнике</div>
+                <div id="needed-ingredients-list" style="margin-bottom: 10px; font-weight: 500;"></div>
+                
+                <!-- ХОЛОДИЛЬНИК -->
+                <div id="fridge-zone">
+                    <h5 style="color: var(--text-muted); margin-bottom: 5px;">❄️ ХОЛОДИЛЬНИК:</h5>
+                    <div class="fridge-grid" id="fridge-items"></div>
+                </div>
+
+                <!-- ЗОНА ОБРАБОТКИ -->
+                <div class="progress-bar-container" id="progress-container">
+                    <div class="progress-bar" id="action-progress"></div>
+                </div>
+                <button class="action-btn" id="cook-action-btn" onclick="processCookingClick()">Кликай, чтобы готовить!</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // База из 50 полноценных рецептов
+        const allRecipes = [
+            { id: 1, name: "Бешбармак 🇰🇿", desc: "Традиционное казахское блюдо из нежного мяса и тонкого теста.", ingredients: ["Мясо", "Тесто", "Лук"], process: "Варка 🍲" },
+            { id: 2, name: "Куырдак 🇰🇿", desc: "Аппетитное жаркое из свежих субпродуктов с картофелем.", ingredients: ["Мясо", "Картофель", "Лук"], process: "Жарка 🍳" },
+            { id: 3, name: "Баурсаки 🇰🇿", desc: "Пышные золотистые кусочки обжаренного во фритюре теста.", ingredients: ["Мука", "Молоко", "Масло"], process: "Жарка 🍳" },
+            { id: 4, name: "Плов 🇺🇿", desc: "Ароматный восточный рис с сочным мясом и сладкой морковью.", ingredients: ["Рис", "Мясо", "Морковь"], process: "Варка 🍲" },
+            { id: 5, name: "Манты 🥟", desc: "Крупные сочные паровые пельмени с мясным фаршем и луком.", ingredients: ["Мясо", "Тесто", "Лук"], process: "Варка 🍲" },
+            { id: 6, name: "Шурпа 🍲", desc: "Наваристый мясной суп с крупно нарезанными овощами.", ingredients: ["Мясо", "Картофель", "Морковь"], process: "Варка 🍲" },
+            { id: 7, name: "Лагман 🍜", desc: "Тянутая длинная лапша с густой мясной и овощной подливой.", ingredients: ["Тесто", "Мясо", "Перец"], process: "Варка 🍲" },
+            { id: 8, name: "Пицца Маргарита 🇮🇹", desc: "Итальянская классика с томатами и тянущимся сыром.", ingredients: ["Тесто", "Томаты", "Сыр"], process: "Запекание 🍕" },
+            { id: 9, name: "Суши Филадельфия 🇯🇵", desc: "Японский ролл с нежным лососем и сливочным сыром.", ingredients: ["Рис", "Рыба", "Сыр"], process: "Нарезка 🔪" },
+            { id: 10, name: "Борщ 🥣", desc: "Насыщенный свекольный суп, подающийся со сметаной.", ingredients: ["Свекла", "Мясо", "Капуста"], process: "Варка 🍲" },
+            { id: 11, name: "Блины 🥞", desc: "Тонкие кружевные домашние блинчики.", ingredients: ["Мука", "Молоко", "Яйца"], process: "Жарка 🍳" },
+            { id: 12, name: "Пельмени 🥟", desc: "Классические отварные мясные ушки из теста.", ingredients: ["Мясо", "Тесто", "Яйца"], process: "Варка 🍲" },
+            { id: 13, name: "Бургер 🍔", desc: "Сочная котлета между двумя мягкими булочками.", ingredients: ["Мясо", "Хлеб", "Сыр"], process: "Жарка 🍳" },
+            { id: 14, name: "Цезарь 🥗", desc: "Популярный салат с курицей, сухариками и пармезаном.", ingredients: ["Курица", "Салат", "Сыр"], process: "Нарезка 🔪" },
+            { id: 15, name: "Паста Карбонара 🇮🇹", desc: "Спагетти в сливочном соусе с хрустящим беконом.", ingredients: ["Тесто", "Мясо", "Сыр"], process: "Варка 🍲" },
+            { id: 16, name: "Стейк Рибай 🥩", desc: "Премиальный кусок говядины идеальной прожарки.", ingredients: ["Мясо", "Масло", "Чеснок"], process: "Жарка 🍳" },
+            { id: 17, name: "Шашлык 🍢", desc: "Мясо, маринованное в специях и зажаренное на углях.", ingredients: ["Мясо", "Лук", "Уксус"], process: "Жарка 🍳" },
+            { id: 18, name: "Рамен 🍜", desc: "Японский пшеничный суп на ароматном бульоне с яйцом.", ingredients: ["Тесто", "Яйца", "Мясо"], process: "Варка 🍲" },
+            { id: 19, name: "Чебуреки 🥟", desc: "Хрустящие пирожки из тонкого теста с сочным фаршем.", ingredients: ["Тесто", "Мясо", "Масло"], process: "Жарка 🍳" },
+            { id: 20, name: "Круассаны 🥐", desc: "Французская слоеная выпечка на чистом сливочном масле.", ingredients: ["Тесто", "Масло", "Сахар"], process: "Запекание 🍕" },
+            { id: 21, name: "Самса 🥐", desc: "Слоеное печеное тесто с начинкой из рубленого мяса.", ingredients: ["Тесто", "Мясо", "Лук"], process: "Запекание 🍕" },
+            { id: 22, name: "Хачапури 🇬🇪", desc: "Грузинская лепешка с обилием сыра и яйцом.", ingredients: ["Тесто", "Сыр", "Яйца"], process: "Запекание 🍕" },
+            { id: 23, name: "Том Ям 🇹🇭", desc: "Острый тайский суп с креветками и грибами.", ingredients: ["Креветки", "Грибы", "Лайм"], process: "Варка 🍲" },
+            { id: 24, name: "Кебаб 🌯", desc: "Завернутое в лаваш жареное рубленое мясо с овощами.", ingredients: ["Хлеб", "Мясо", "Томаты"], process: "Жарка 🍳" },
+            { id: 25, name: "Оливье 🥗", desc: "Главный праздничный салат из отварных овощей.", ingredients: ["Картофель", "Колбаса", "Огурцы"], process: "Нарезка 🔪" },
+            { id: 26, name: "Яблочный пирог 🥮", desc: "Классический домашний десерт со спелыми яблоками.", ingredients: ["Мука", "Яблоки", "Сахар"], process: "Запекание 🍕" },
+            { id: 27, name: "Омлет 🍳", desc: "Пышный завтрак из взбитых яиц с молоком.", ingredients: ["Яйца", "Молоко", "Масло"], process: "Жарка 🍳" },
+            { id: 28, name: "Наггетсы 🍗", desc: "Хрустящие кусочки куриного филе в панировке.", ingredients: ["Курица", "Мука", "Масло"], process: "Жарка 🍳" },
+            { id: 29, name: "Пюре с котлетой 🥔", desc: "Нежное картофельное пюре с мясной домашней котлетой.", ingredients: ["Картофель", "Мясо", "Молоко"], process: "Варка 🍲" },
+            { id: 30, name: "Чизкейк 🍰", desc: "Нежнейший творожно-сливочный пирог на песочной основе.", ingredients: ["Сыр", "Печенье", "Масло"], process: "Запекание 🍕" },
+            { id: 31, name: "Сырники 🥞", desc: "Обжаренные творожные оладьи со сметаной.", ingredients: ["Творог", "Мука", "Яйца"], process: "Жарка 🍳" },
+            { id: 32, name: "Кимчи 🇰🇷", desc: "Острая ферментированная пекинская капуста.", ingredients: ["Капуста", "Перец", "Чеснок"], process: "Нарезка 🔪" },
+            { id: 33, name: "Тако 🇲🇽", desc: "Мексиканские кукурузные тортильи с мясной начинкой.", ingredients: ["Тесто", "Мясо", "Перец"], process: "Жарка 🍳" },
+            { id: 34, name: "Стейк из лосося 🐟", desc: "Красная рыба, обжаренная до хрустящей корочки.", ingredients: ["Рыба", "Лайм", "Масло"], process: "Жарка 🍳" },
+            { id: 35, name: "Французские тосты 🍞", desc: "Хлеб, вымоченный в яйце и обжаренный на сковороде.", ingredients: ["Хлеб", "Яйца", "Сахар"], process: "Жарка 🍳" },
+            { id: 36, name: "Солянка 🥣", desc: "Густой пряный суп со множеством видов колбас и оливок.", ingredients: ["Колбаса", "Огурцы", "Лайм"], process: "Варка 🍲" },
+            { id: 37, name: "Кексы 🧁", desc: "Маленькие порционные сладкие маффины.", ingredients: ["Мука", "Сахар", "Яйца"], process: "Запекание 🍕" },
+            { id: 38, name: "Фри 🍟", desc: "Хрустящие брусочки картофеля во фритюре.", ingredients: ["Картофель", "Масло", "Соль"], process: "Жарка 🍳" },
+            { id: 39, name: "Тирамису ☕", desc: "Итальянский кофейный многослойный десерт.", ingredients: ["Печенье", "Сыр", "Кофе"], process: "Нарезка 🔪" },
+            { id: 40, name: "Греческий салат 🥗", desc: "Освежающий салат с сыром фета и маслинами.", ingredients: ["Огурцы", "Томаты", "Сыр"], process: "Нарезка 🔪" },
+            { id: 41, name: "Жюльен 🍄", desc: "Грибы с курицей, запеченные в сливках под сыром.", ingredients: ["Грибы", "Курица", "Сыр"], process: "Запекание 🍕" },
+            { id: 42, name: "Лазанья 🇮🇹", desc: "Слои теста со сливочным соусом бешамель и фаршем.", ingredients: ["Тесто", "Мясо", "Сыр"], process: "Запекание 🍕" },
+            { id: 43, name: "Рататуй 🍆", desc: "Французское запеченное овощное рагу.", ingredients: ["Баклажан", "Томаты", "Кабачок"], process: "Запекание 🍕" },
+            { id: 44, name: "Фондю 🧀", desc: "Расплавленный горячий сыр для макания хлеба.", ingredients: ["Сыр", "Хлеб", "Чеснок"], process: "Варка 🍲" },
+            { id: 45, name: "Гаспачо 🍅", desc: "Холодный испанский суп из спелых томатов.", ingredients: ["Томаты", "Перец", "Чеснок"], process: "Нарезка 🔪" },
+            { id: 46, name: "Смузи 🍓", desc: "Густой ягодный коктейль, взбитый блендером.", ingredients: ["Ягоды", "Молоко", "Банан"], process: "Нарезка 🔪" },
+            { id: 47, name: "Луковые кольца 🧅", desc: "Закуска в хрустящем кляре.", ingredients: ["Лук", "Мука", "Масло"], process: "Жарка 🍳" },
+            { id: 48, name: "Утка по-пекински 🦆", desc: "Птица с хрустящей медовой кожей.", ingredients: ["Мясо", "Мед", "Соя"], process: "Запекание 🍕" },
+            { id: 49, name: "Пахлава 🍯", desc: "Восточная сладость из тонкого теста с орехами и медом.", ingredients: ["Тесто", "Орехи", "Мед"], process: "Запекание 🍕" },
+            { id: 50, name: "Свадебный торт 🎂", desc: "Финальный кулинарный шедевр высшего мастерства.", ingredients: ["Мука", "Сыр", "Ягоды"], process: "Запекание 🍕" }
+        ];
+
+        // Полный перечень всех доступных продуктов для наполнения полок холодильника
+        const allPossibleIngredients = [
+            "Мясо", "Тесто", "Лук", "Картофель", "Мука", "Молоко", "Масло", "Рис", 
+            "Морковь", "Перец", "Томаты", "Сыр", "Рыба", "Свекла", "Капуста", "Яйца", 
+            "Хлеб", "Салат", "Курица", "Чеснок", "Уксус", "Сахар", "Креветки", "Грибы", 
+            "Лайм", "Колбаса", "Огурцы", "Яблоки", "Творог", "Печенье", "Банан", "Кофе", 
+            "Баклажан", "Кабачок", "Ягоды", "Соль", "Мед", "Соя", "Орехи"
+        ];
+
+        let currentActiveRecipe = null;
+        let gatheredIngredients = [];
+        let cookingProgress = 0;
+        let maxOpenedRecipeId = 1;
+
+        // Инициализация при загрузке страницы
+        window.onload = function() {
+            loadProgress();
+            renderRecipesBook();
+            renderFridge();
+        };
+
+        // Отрендерить список рецептов в меню слева
+        function renderRecipesBook() {
+            const listContainer = document.getElementById('recipes-list');
+            listContainer.innerHTML = "";
+            let completedCount = 0;
+
+            allRecipes.forEach(recipe => {
+                const item = document.createElement('div');
+                item.className = "recipe-item";
+                
+                // Проверка доступности рецепта
+                if (recipe.id > maxOpenedRecipeId) {
+                    item.classList.add('locked');
+                    item.innerHTML = `🔒 ${recipe.name} (Заблокировано)`;
+                } else {
+                    if (recipe.id < maxOpenedRecipeId) {
+                        item.classList.add('completed');
+                        item.innerHTML = `✅ ${recipe.name}`;
+                        completedCount++;
+                    } else {
+                        item.innerHTML = `🍳 ${recipe.name} (Текущее)`;
+                        if (currentActiveRecipe && currentActiveRecipe.id === recipe.id) {
+                            item.classList.add('active');
+                        }
+                    }
+
+                    item.onclick = function() {
+                        selectRecipe(recipe);
+                    };
+                }
+                listContainer.appendChild(item);
+            });
+
+            document.getElementById('completed-count').innerText = completedCount;
+        }
+
+        // Отрендерить полки холодильника
+        function renderFridge() {
+            const grid = document.getElementById('fridge-items');
+            grid.innerHTML = "";
+
+            // Перемешиваем массив продуктов для интереса поиска
+            const shuffled = [...allPossibleIngredients].sort(() => 0.5 - Math.random());
+
+            shuffled.forEach(ing => {
+                const card = document.createElement('div');
+                card.className = "ingredient-card";
+                card.innerText = ing;
+                card.id = `fridge-${ing}`;
+                card.onclick = function() {
+                    clickIngredient(ing);
+                };
+                grid.appendChild(card);
+            });
+        }
+
+        // Выбор рецепта для начала готовки
+        function selectRecipe(recipe) {
+            if (recipe.id > maxOpenedRecipeId) return;
+
+            currentActiveRecipe = recipe;
+            gatheredIngredients = [];
+            cookingProgress = 0;
+
+            document.getElementById('kitchen-title').innerText = `Готовим: ${recipe.name}`;
+            document.getElementById('recipe-desc').innerText = recipe.desc;
+            document.getElementById('game-flow').style.display = "block";
+            
+            // Сброс видимости элементов управления
+            document.getElementById('fridge-zone').style.display = "block";
+            document.getElementById('progress-container').style.display = "none";
+            document.getElementById('cook-action-btn').style.display = "none";
+            
+            updateIngredientsInstructions();
+            renderRecipesBook();
+            refreshFridgeUI();
+        }
+
+        // Обновить текст с необходимыми продуктами
+        function updateIngredientsInstructions() {
+            document.getElementById('step-instruction').innerText = "Шаг 1: Найди продукты в холодильнике";
+            
+            const listText = currentActiveRecipe.ingredients.map(ing => {
+                const isFound = gatheredIngredients.includes(ing);
+                return isFound ? `<span style="color:var(--success-color); text-decoration:line-through;">${ing}</span>` : `<span style="color:var(--accent-color);">${ing}</span>`;
+            }).join(" | ");
+
+            document.getElementById('needed-ingredients-list').innerHTML = `Требуется найти: ${listText}`;
+        }
+
+        // Визуальное обновление состояния холодильника под выбранное блюдо
+        function refreshFridgeUI() {
+            if (!currentActiveRecipe) return;
+
+            allPossibleIngredients.forEach(ing => {
+                const card = document.getElementById(`fridge-${ing}`);
+                if (!card) return;
+                
+                card.className = "ingredient-card";
+
+                if (currentActiveRecipe.ingredients.includes(ing)) {
+                    if (gatheredIngredients.includes(ing)) {
+                        card.classList.add('found');
+                    } else {
+                        card.classList.add('needed');
+                    }
+                }
+            });
+        }
+
+        // Клик по продукту в холодильнике
+        function clickIngredient(ing) {
+            if (!currentActiveRecipe) return;
+            // Если продукт нужен и еще не собран
+            if (currentActiveRecipe.ingredients.includes(ing) && !gatheredIngredients.includes(ing)) {
+                gatheredIngredients.push(ing);
+                updateIngredientsInstructions();
+                refreshFridgeUI();
+
+                // Проверяем, собраны ли все продукты
+                if (gatheredIngredients.length === currentActiveRecipe.ingredients.length) {
+                    switchToCookingPhase();
+                }
+            }
+        }
+
+        // Переход ко второму шагу (Термическая или механическая обработка)
+        function switchToCookingPhase() {
+            document.getElementById('fridge-zone').style.display = "none";
+            document.getElementById('step-instruction').innerText = `Шаг 2: Процесс — ${currentActiveRecipe.process}`;
+            
+            document.getElementById('progress-container').style.display = "block";
+            const actionBtn = document.getElementById('cook-action-btn');
+            actionBtn.style.display = "block";
+            actionBtn.innerText = `Кликай интенсивно, чтобы идти процесс: ${currentActiveRecipe.process}!`;
+            
+            cookingProgress = 0;
+            document.getElementById('action-progress').style.width = "0%";
+        }
+
+        // Нажатие на кнопку готовки (клик-фаза)
+        function processCookingClick() {
+            if (!currentActiveRecipe) return;
+
+            cookingProgress += 8; // Шаг прогресса за один клик
+            if (cookingProgress > 100) cookingProgress = 100;
+
+            document.getElementById('action-progress').style.width = `${cookingProgress}%`;
+
+            if (cookingProgress >= 100) {
+                finishDish();
+            }
+        }
+
+        // Успешное завершение готовки блюда
+        function finishDish() {
+            alert(`🎉 Поздравляем! Блюдо "${currentActiveRecipe.name}" успешно приготовлено!`);
+            
+            // Если приготовили текущий максимальный рецепт, открываем следующий
+            if (currentActiveRecipe.id === maxOpenedRecipeId) {
+                maxOpenedRecipeId++;
+                if (maxOpenedRecipeId > allRecipes.length) {
+                    alert("🏆 Невероятно! Вы прошли всю игру и открыли все 50 рецептов! Вы — Легендарный Шеф-Повар!");
+                }
+            }
+
+            saveProgress();
+            
+            // Сброс экрана
+            document.getElementById('game-flow').style.display = "none";
+            document.getElementById('kitchen-title').innerText = "Выберите следующее блюдо";
+            document.getElementById('recipe-desc').innerText = "";
+            currentActiveRecipe = null;
+
+            renderRecipesBook();
+            renderFridge();
+        }
+
+        // Сохранение прогресса в localStorage
+        function saveProgress() {
+            localStorage.setItem('chef_max_recipe_id', maxOpenedRecipeId);
+        }
+
+        // Загрузка прогресса
+        function loadProgress() {
+            const saved = localStorage.getItem('chef_max_recipe_id');
+            if (saved) {
+                maxOpenedRecipeId = parseInt(saved);
+            } else {
+                maxOpenedRecipeId = 1;
+            }
+        }
+
+        // Сбросить игровой прогресс
+        function resetProgress() {
+            if (confirm("Вы уверены, что хотите сбросить весь кулинарный прогресс? Рецепты заблокируются снова.")) {
+                localStorage.removeItem('chef_max_recipe_id');
+                maxOpenedRecipeId = 1;
+                currentActiveRecipe = null;
+                document.getElementById('game-flow').style.display = "none";
+                document.getElementById('kitchen-title').innerText = "Выберите блюдо для готовки";
+                document.getElementById('recipe-desc').innerText = "";
+                renderRecipesBook();
+                renderFridge();
+            }
+        }
+    </script>
+</body>
+</html>мм
